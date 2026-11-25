@@ -1,89 +1,145 @@
-# ReturnDesk
+# AI Customer Support Agent
 
-**A customer support assistant for returns and damaged-item replacements.**
+An LLM-powered customer support agent built with **Python, LangGraph, and LangChain** to automate product return and damaged-item replacement requests through structured conversations and stateful workflows.
 
-A customer can describe the problem in their own words. ReturnDesk finds the order, asks for missing details, and explains whether the request meets the store's policy. A language model interprets messages and writes replies; Python decides eligibility.
+The system extracts customer information, retrieves order details, evaluates policy eligibility, and uses Human-in-the-Loop (HITL) approval before creating support cases.
 
-Built with **Python · LangGraph · LangChain · OpenAI · pytest**.
+## Overview
 
-## See it in action
+The agent handles two primary customer requests:
 
-A standard return with both the order number and item condition missing. The bot's wording may vary.
+- Standard product returns.
+- Replacements for damaged products.
 
-```text
-You: I'd like to return an item.
-Bot: What's your order number?
-You: 1009
-Bot: Has the fridge been used?
-You: No, it hasn't been used.
-Bot: Your fridge is eligible for a return.
-```
+Rather than relying entirely on an LLM to make business decisions, the application combines LLM-based information extraction with deterministic Python policy functions and controlled workflow execution.
 
-Start a fresh session and try: **“The headphones in order 1010 arrived damaged. I'd like a replacement.”** The sample order is within the replacement window, so the bot should report that it's eligible.
+## Key Features
 
-| Request | Demo store policy |
-| --- | --- |
-| Standard return | The item must be unused and reported within 30 calendar days of delivery. |
-| Damaged-item replacement | The damage must be reported within 14 calendar days of delivery. |
+- **LLM-based Request Understanding:** Extracts customer intent, order IDs, and relevant item information from natural-language conversations.
+- **Structured Output:** Uses structured LLM responses to maintain consistent request information.
+- **Stateful Workflow Orchestration:** Implements a multi-node workflow using LangGraph.
+- **Conditional Routing:** Directs requests according to available information, order lookup results, and eligibility decisions.
+- **Order Investigation:** Retrieves order information using the order ID.
+- **Policy-Based Eligibility:** Evaluates return and replacement requests using dedicated Python business rules.
+- **Human-in-the-Loop:** Uses LangGraph interrupts to pause execution and request customer approval before opening a support case.
+- **Database Integration:** Uses SQLite to create, retrieve, and check existing support cases.
 
-Both deadlines include the final day. Order **1009** is a fridge delivered 30 days ago; order **1010** is a pair of headphones delivered 4 days ago. The demo calculates those dates when the app starts.
+## Architecture
 
-## How the workflow works
+The application follows a stateful workflow in which each node performs a dedicated operation.
 
 ```mermaid
 flowchart TD
-    R["Extract request details"] --> I["Look up order"]
-    I -->|"Order missing or unknown"| A["Ask for order number"]
-    A --> W["Pause for customer reply"]
-    W --> R
-    I -->|"Order found"| P["Apply store policy"]
-    I -->|"Unsupported request"| F["Explain supported requests"]
-    P --> D["Explain decision or ask about usage"]
+    A([Start]) --> B[Router]
+    B -->|Required information available| C[Investigator]
+    B -->|Missing or unclear information| D[Fallback]
+    C -->|Order found| E[Check Policy]
+    C -->|Order not found| D
+    E --> F[Respond]
+    F -->|Eligible| G[Customer Approval]
+    F -->|Not eligible| H([End])
+    G -->|Approved| I[Open Case]
+    G -->|Rejected| H
+    I --> J([End])
+    D --> H
 ```
 
-- **Structured input:** The model extracts the request type, order number, and whether the item was used. The workflow uses those fields to choose its next step.
-- **Rules in Python:** The policy code checks delivery dates and item usage. The reply model receives the result and explains it to the customer.
-- **Conversation state:** A missing or unknown order number pauses the graph until the customer replies. If the policy needs the item's usage status, the next CLI message uses the same thread, so the customer can answer without repeating the order number.
+## Workflow
 
-## Run locally
+1. **Request Classification:** The LLM identifies the customer's request type and extracts the order ID.
+2. **Information Validation:** The workflow checks whether the required information is available.
+3. **Order Investigation:** The system retrieves the corresponding order.
+4. **Eligibility Evaluation:** Python functions evaluate the request against the applicable business policy.
+5. **Customer Response:** The agent communicates the eligibility decision and its reason.
+6. **Customer Approval:** If eligible, execution pauses using a LangGraph interrupt until the customer approves or rejects opening a case.
+7. **Case Creation:** Upon approval, the system creates a support case in SQLite and checks for an existing case.
 
-You’ll need Python and an OpenAI API key for the interactive demo. Python 3.12 is a good starting point.
+## Technology Stack
 
-```powershell
-git clone https://github.com/AmarMo0/ReturnDesk.git
-cd ReturnDesk
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+| Category | Technologies |
+|---|---|
+| Language | Python |
+| LLM Framework | LangChain |
+| Workflow Orchestration | LangGraph |
+| LLM Provider | OpenAI API |
+| Database | SQLite |
+| Structured Outputs | Pydantic-based schema |
+| Human-in-the-Loop | LangGraph Interrupts |
+| Version Control | Git, GitHub |
+
+## Project Structure
+
+```text
+support_bot_project/
+│
+├── agent/
+│   ├── __init__.py
+│   ├── case.py
+│   ├── config.py
+│   ├── graph.py
+│   ├── nodes.py
+│   ├── orders.py
+│   ├── policy.py
+│   ├── prompts.py
+│   ├── routing.py
+│   ├── schemas.py
+│   └── state.py
+│
+├── main.py
+├── .env
+├── .gitignore
+└── pyproject.toml
 ```
 
-On macOS or Linux, use `python3 -m venv .venv`, activate with `source .venv/bin/activate`, and copy the template with `cp .env.example .env`.
+## Getting Started
 
-Set `OPENAI_API_KEY` in your local `.env`, then run:
+### Prerequisites
 
-```shell
-python main.py
+- Python 3.12+
+- OpenAI API key
+- Git
+
+### Installation
+
+Clone the repository:
+
+```bash
+git clone <YOUR_REPOSITORY_URL>
+cd support_bot_project
 ```
 
-Type `exit` or `quit` at the main prompt to close the app. Restart it to try a separate case.
+Install dependencies using the project's dependency manager:
 
-## Run the tests
-
-```shell
-python -m pytest
+```bash
+uv sync
 ```
 
-The tests cover policy decisions, routing, order lookup, and policy outcome descriptions. They don’t call the model or need an API key.
+### Environment Variables
 
-## Where to look in the code
+Create a `.env` file in the project root:
 
-| File | Responsibility |
-| --- | --- |
-| [`main.py`](main.py) | Runs the terminal chat and passes replies back to the graph. |
-| [`agent/graph.py`](agent/graph.py) and [`agent/routing.py`](agent/routing.py) | Define the workflow and choose its next branch. |
-| [`agent/nodes.py`](agent/nodes.py) and [`agent/state.py`](agent/state.py) | Handle each workflow step and track information across turns. |
-| [`agent/policy.py`](agent/policy.py) and [`agent/orders.py`](agent/orders.py) | Apply the store rules and look up sample orders. |
-| [`tests/`](tests/) | Checks for policy rules, routing, sample orders, and outcome descriptions. |
+```env
+OPENAI_API_KEY=your_openai_api_key
+```
 
-This is a CLI prototype with sample orders and in-memory conversation state. It checks eligibility only; it does not submit returns, issue refunds, or arrange replacements.
+### Run the Application
+
+```bash
+uv run python main.py
+```
+
+The application initializes the SQLite database and starts an interactive customer support session.
+
+## Future Improvements
+
+- FastAPI backend integration.
+- Automated testing and expanded test coverage.
+- Persistent conversation checkpointing.
+- More advanced policy management.
+- Deployment and monitoring.
+
+## Author
+
+**Amar Mohamed Koura**
+
+[GitHub](https://github.com/AmarMo0) | [LinkedIn](https://www.linkedin.com/in/ammar-koura-18090b16b/)
