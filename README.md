@@ -513,6 +513,6 @@ python -m pytest -v
 
 **Amar Mohamed Koura**
 
-AI Engineering | Agentic AI | Generative AI | Machine Learning | Deep Learning
+AI Engineering | Agentic AI | Generative AI 
 
 [GitHub](https://github.com/AmarMo0) | [LinkedIn](https://www.linkedin.com/in/ammar-koura-18090b16b/)
