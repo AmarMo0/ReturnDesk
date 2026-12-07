@@ -1,95 +1,87 @@
 
 # ReturnDesk — AI Customer Support Agent
 
-An end-to-end AI-powered customer support application for **product returns** and **damaged-item replacements**, built with **LangGraph, LangChain, FastAPI, Streamlit, and SQLite**.
+ReturnDesk is an AI-powered customer support agent that handles product returns and damaged-item replacements, retrieves order information, evaluates eligibility based on business policies, and creates support cases with customer approval while preventing duplicate cases.
+
+Built with **LangGraph, LangChain, OpenAI, FastAPI, Streamlit, and SQLite**.
 
 **The core design idea: the LLM understands the customer, but Python makes the decisions.**
 
-ReturnDesk combines structured LLM outputs, stateful agent orchestration, deterministic business policies, human-in-the-loop approval, and database-backed case management within a modular application architecture.
+---
 
 ## Application Demo
 
 ### Multi-Turn Conversation
 
-The agent collects missing information through natural-language interaction while maintaining conversational context.
+The agent collects missing information while maintaining context across conversation turns.
 
-![Multi-Turn Conversation](docs/conversation.webp)
+![Conversation](docs/conversation.webp)
 
 ### Human-in-the-Loop Approval
 
-The policy engine evaluates eligibility, and the workflow pauses until the customer explicitly approves or rejects support case creation.
+The policy engine evaluates eligibility, and the workflow pauses until the customer approves or rejects case creation.
 
-![Human-in-the-Loop Approval](docs/confirmation.webp)
+![Human Approval](docs/confirmation.webp)
 
 ### Support Case Creation
 
-After approval, the workflow resumes, creates a support case in SQLite, returns its unique case ID, and concludes the conversation.
+After approval, the agent creates a support case in SQLite and returns its unique case ID.
 
-![Support Case Creation](docs/case_created.webp)
+![Case Creation](docs/case_created.webp)
 
 ### Duplicate-Case Prevention
 
 Existing open support cases are retrieved instead of creating duplicate records during sequential requests.
 
-![Duplicate-Case Prevention](docs/duplicate_case.webp)
+![Duplicate Prevention](docs/duplicate_case.webp)
 
 ---
 
-## Why This Design?
+## Key Features
+
+- **Natural-Language Understanding:** Extracts customer intent, order ID, and product usage through structured LLM outputs.
+- **Agentic Workflow:** Seven-node LangGraph architecture with conditional routing.
+- **Deterministic Policy Engine:** Evaluates eligibility independently of LLM decisions.
+- **Conversation Memory:** Maintains context through thread-based checkpointing.
+- **Human-in-the-Loop:** Pauses execution for explicit customer approval before case creation.
+- **Database Integration:** Stores and retrieves support cases using SQLite.
+- **Duplicate-Case Prevention:** Reuses existing open cases for the same order and request type.
+- **REST API:** FastAPI backend with Pydantic request validation.
+- **Interactive Interface:** Streamlit chat application with approval controls and conversation management.
+- **Automated Testing:** 23 confirmed passing tests.
+
+---
+
+## Design Decisions
 
 | Engineering Challenge | ReturnDesk's Approach |
 |---|---|
-| Unreliable LLM business decisions | Eligibility is determined by deterministic, unit-tested Python functions rather than the LLM. |
-| Unstructured customer input | Pydantic structured outputs extract customer intent, order ID, and item-usage status. |
-| Sensitive operations require oversight | LangGraph interrupts pause execution until the customer explicitly approves case creation. |
-| Repeated customer requests | SQLite-backed case lookup reuses existing open support cases. |
-| Multi-turn conversations | Thread-based checkpointing preserves conversational context and workflow state. |
-| Application maintainability | Presentation, API, orchestration, business logic, and data layers are separated. |
-| Unpredictable LLM responses during testing | Mocked graph responses enable predictable API testing independently of live LLM calls. |
-
-## Key Features
-
-- **Agentic Workflow:** Seven-node LangGraph architecture with conditional routing and state management.
-- **Structured Information Extraction:** LLM-powered extraction of customer intent, order identifiers, and product usage.
-- **Deterministic Policy Engine:** Business decisions separated from natural-language reasoning.
-- **Conversation Memory:** Independent conversation threads with state checkpointing.
-- **Human-in-the-Loop:** Interrupt and resume mechanisms for controlled execution.
-- **Database Integration:** SQLite-based support case creation and retrieval.
-- **Duplicate-Case Prevention:** Retrieval of existing open support cases.
-- **REST API:** FastAPI backend with Pydantic request validation.
-- **Interactive Chat Interface:** Streamlit frontend with approval controls and conversation management.
-- **CLI Interface:** Direct terminal-based interaction with the agent.
-- **Automated Testing:** 23 confirmed passing tests covering business logic, routing, database operations, and API behavior.
+| LLMs can hallucinate business decisions | Eligibility is determined by deterministic Python functions. The LLM explains the computed decision. |
+| Customer input is unstructured | Pydantic structured outputs extract request type, order ID, and item-usage status. |
+| State-changing operations require oversight | LangGraph interrupts pause execution until explicit customer approval. |
+| Customers submit repeated requests | SQLite lookup retrieves existing open support cases. |
+| Multi-turn conversations require context | State is checkpointed per thread ID using LangGraph. |
+| Application maintainability | Presentation, API, orchestration, business logic, and data responsibilities are separated. |
+| LLM responses are unpredictable during testing | Mocking enables predictable API tests independently of live LLM calls. |
 
 ---
 
 ## System Architecture
 
 ```mermaid
-flowchart TD
-    U[Customer] --> UI[Streamlit UI]
-    UI -->|HTTP POST /chat| API[FastAPI Backend]
-    CLI[CLI Interface] --> G[LangGraph Agent]
-    API --> G
-    G --> LLM[OpenAI API]
-    G --> P[Deterministic Policy Engine]
+flowchart LR
+    U[Customer] --> S[Streamlit UI]
+    S -->|HTTP POST /chat| F[FastAPI]
+    CLI[CLI] --> G[LangGraph Agent]
+    F --> G
+    G --> L[OpenAI LLM]
+    G --> P[Policy Engine]
     G --> M[In-Memory Checkpointer]
-    G --> O[Sample Order Data]
-    G --> DB[(SQLite Support Cases)]
+    G --> D[(SQLite)]
+    G --> O[Order Data]
 ```
 
-### Architecture Layers
-
-| Layer | Responsibility |
-|---|---|
-| Presentation | Streamlit interface and customer interaction |
-| API | HTTP communication, request validation, and response handling |
-| Orchestration | LangGraph execution, conditional routing, and state management |
-| LLM | Structured information extraction and natural-language generation |
-| Business Logic | Deterministic eligibility evaluation |
-| Data | Support case storage and retrieval |
-
-The architecture follows separation of concerns, allowing the interface, agent workflow, business rules, and database operations to be maintained independently.
+The application separates the user interface, backend API, agent orchestration, business logic, and database operations into independent components.
 
 ---
 
@@ -97,93 +89,55 @@ The architecture follows separation of concerns, allowing the interface, agent w
 
 ```mermaid
 flowchart TD
-    S([START]) --> R[Router: LLM Extraction]
+    S([START]) --> R[Router]
 
-    R -->|Supported request and order ID| I[Investigator: Order Lookup]
+    R -->|Supported request and order ID| I[Investigator]
     R -->|Missing information or unsupported request| F[Fallback]
 
     I -->|Order found| P[Check Policy]
     I -->|Order not found| F
 
-    P --> RS[Respond: Explain Decision]
+    P --> RS[Respond]
 
-    RS -->|Eligible| C{Confirm Case: Human Approval}
-    RS -->|Not eligible or missing information| E([END])
+    RS -->|Eligible| C{Confirm Case}
+    RS -->|Otherwise| E([END])
 
-    C -->|Approved| O[Open Case: SQLite]
+    C -->|Approved| O[Open Case]
     C -->|Rejected| E
 
     O --> E
     F --> E
 ```
 
-### Workflow Nodes
+### How It Works
 
-| Node | Responsibility |
-|---|---|
-| `router` | Extracts request type, order ID, and item-usage status using structured LLM outputs. |
-| `investigator` | Retrieves order information. |
-| `check_policy` | Evaluates eligibility using deterministic Python functions. |
-| `respond` | Generates a natural-language explanation of the policy decision. |
-| `fallback` | Handles missing information, unsupported requests, and unsuccessful order lookups. |
-| `confirm_case` | Interrupts execution and waits for customer approval. |
-| `open_case` | Creates a new support case or retrieves an existing open case. |
+1. **Router:** Extracts structured information from the conversation using the LLM.
+2. **Investigator:** Retrieves the customer's order information.
+3. **Check Policy:** Evaluates eligibility using deterministic Python functions.
+4. **Respond:** Generates a natural-language explanation of the policy decision.
+5. **Fallback:** Handles missing information, unsupported requests, and unknown orders.
+6. **Confirm Case:** Pauses execution using a LangGraph interrupt until the customer approves or rejects.
+7. **Open Case:** Creates a support case or retrieves an existing open case from SQLite.
 
-Each conversation is identified by a `thread_id`. Information gathered during earlier turns remains available through LangGraph checkpointing.
+Conversation state is maintained per `thread_id`, preserving information collected during previous turns.
 
 ---
 
-## Business Policy Engine
+## Business Policies
 
-ReturnDesk deliberately separates natural-language understanding from business decisions.
+The policy engine separates natural-language understanding from business decision-making.
 
-Eligibility is evaluated by deterministic Python functions in `agent/policy.py`, while the LLM generates a customer-friendly explanation of the resulting decision.
-
-### Business Rules
-
-| Request Type | Eligibility Rule |
+| Request Type | Business Rule |
 |---|---|
 | Standard Return | Within 30 days of delivery and the product must be unused. |
-| Damaged-Item Replacement | Within 14 days of delivery. |
-| Unknown Product Usage | The agent requests additional information. |
+| Damaged Replacement | Within 14 days of delivery. |
+| Unknown Product Usage | Additional information is requested before determining return eligibility. |
 | Invalid Dates | The reported date cannot precede the delivery date. |
-| Duplicate Request | An existing open case for the same order and request type is retrieved. |
+| Duplicate Request | An existing open case for the same order and request type is returned. |
 
-### Policy Outcomes
+Eligible requests require explicit customer approval before a support case is created.
 
-- `eligible`
-- `outside_window`
-- `item_used`
-- `usage_unknown`
-- `invalid_dates`
-
-The LLM receives the computed policy outcome rather than independently determining customer eligibility.
-
----
-
-## Human-in-the-Loop Execution
-
-Support case creation requires explicit customer approval through LangGraph's interrupt and resume mechanisms.
-
-```mermaid
-flowchart TD
-    A[Eligible Request] --> B[Interrupt Workflow]
-    B --> C{Customer Decision}
-
-    C -->|Approve| D[Command resume=True]
-    C -->|Reject| E[Command resume=False]
-
-    D --> F[Create or Retrieve Support Case]
-    E --> G[End Without Case Creation]
-
-    F --> H[Return Case ID]
-    H --> I[Close Conversation in UI]
-    G --> I
-```
-
-When the backend returns an `awaiting_confirmation` status, the Streamlit interface displays **Approve** and **Reject** buttons.
-
-Both decisions are processed through the same `/chat` endpoint without requiring an additional LLM call to interpret the explicit approval or rejection.
+Approval and rejection are handled through LangGraph's interrupt and resume mechanisms without requiring an additional LLM call to interpret the customer's decision.
 
 ---
 
@@ -191,16 +145,16 @@ Both decisions are processed through the same `/chat` endpoint without requiring
 
 | Category | Technologies |
 |---|---|
-| Programming Language | Python |
+| Programming | Python |
 | Agent Orchestration | LangGraph |
 | LLM Integration | LangChain, OpenAI API |
 | Structured Outputs | Pydantic |
 | Backend | FastAPI, Uvicorn |
 | Frontend | Streamlit |
-| API Communication | REST API, Requests, JSON |
+| API Communication | REST API, Requests |
 | Database | SQLite, SQL |
 | State Management | LangGraph MemorySaver, Streamlit Session State |
-| Automated Testing | pytest, FastAPI TestClient, HTTPX |
+| Testing | pytest, FastAPI TestClient, HTTPX |
 | Mocking | unittest.mock, pytest monkeypatch |
 | Version Control | Git, GitHub |
 
@@ -245,25 +199,13 @@ ReturnDesk/
 └── README.md
 ```
 
-### Application Entry Points
-
-| File | Purpose |
-|---|---|
-| `api.py` | FastAPI backend and HTTP request handling |
-| `ui.py` | Streamlit conversational interface |
-| `main.py` | Command-line interface |
-| `agent/graph.py` | LangGraph construction and compilation |
-| `agent/nodes.py` | Agent workflow implementations |
-| `agent/policy.py` | Deterministic business rules |
-| `agent/case.py` | SQLite database operations |
-
 ---
 
 ## Getting Started
 
 ### Prerequisites
 
-- Python 3.12 or a compatible version
+- Python
 - Git
 - OpenAI API key
 
@@ -280,13 +222,13 @@ cd ReturnDesk
 python -m venv .venv
 ```
 
-**Windows PowerShell:**
+Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-**Linux / macOS:**
+Linux / macOS:
 
 ```bash
 source .venv/bin/activate
@@ -306,7 +248,7 @@ Create a `.env` file in the project root using `.env.example` as a template.
 OPENAI_API_KEY=your_api_key_here
 ```
 
-Replace the placeholder with your actual OpenAI API key.
+Replace the placeholder with your OpenAI API key.
 
 ---
 
@@ -320,7 +262,7 @@ python -m uvicorn api:app
 
 Interactive API documentation:
 
-[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+http://127.0.0.1:8000/docs
 
 ### Start the Streamlit Frontend
 
@@ -332,7 +274,7 @@ python -m streamlit run ui.py
 
 Application URL:
 
-[http://localhost:8501](http://localhost:8501)
+http://localhost:8501
 
 Both the backend and frontend must remain running while using the web application.
 
@@ -350,9 +292,9 @@ Both interfaces reuse the same underlying LangGraph workflow.
 
 ## Try It Out
 
-ReturnDesk includes sample orders with delivery dates calculated relative to the current date.
+The application includes sample orders with delivery dates calculated relative to the current date.
 
-| Order ID | Product | Delivered | Return | Damaged Replacement |
+| Order ID | Product | Delivered | Standard Return | Damaged Replacement |
 |---|---|---|---|---|
 | `1009` | Fridge | 30 days ago | Eligible if unused | Outside replacement window |
 | `1010` | Headphones | 4 days ago | Eligible if unused | Eligible |
@@ -376,23 +318,12 @@ Agent: Your headphones are eligible for a return.
 Customer: Approve
 
 Agent: Your support case has been opened successfully.
-       Your case ID is 2.
+       Your case ID is 1.
 
 This conversation has ended.
 ```
 
 Actual generated responses and case IDs may vary.
-
-### Supported Scenarios
-
-- Product returns within the eligible return window.
-- Damaged-item replacement requests.
-- Missing or invalid order identifiers.
-- Used-product return rejection.
-- Requests outside the eligibility window.
-- Customer approval and rejection.
-- Duplicate support case retrieval.
-- Independent conversation sessions.
 
 ---
 
@@ -400,14 +331,14 @@ Actual generated responses and case IDs may vary.
 
 ### POST `/chat`
 
-Processes conversational messages and customer approval decisions.
+Processes customer messages and handles approval decisions.
 
 **Request:**
 
 ```json
 {
     "thread_id": "customer-1",
-    "message": "I want to return order 1010"
+    "message": "I want to return order 1010. It has never been used."
 }
 ```
 
@@ -415,61 +346,25 @@ Processes conversational messages and customer approval decisions.
 
 ```json
 {
-    "reply": "Has the product been used?",
-    "status": "completed"
-}
-```
-
-### Continue the Conversation
-
-Use the same thread ID to preserve conversation context.
-
-```json
-{
-    "thread_id": "customer-1",
-    "message": "The product has never been used."
-}
-```
-
-**Example Response:**
-
-```json
-{
-    "reply": "Your order is eligible for a return. Would you like to open a support case?",
+    "reply": "Your headphones are eligible for a return. Would you like me to open a support case?",
     "status": "awaiting_confirmation"
 }
 ```
 
-### Approve Case Creation
-
-```json
-{
-    "thread_id": "customer-1",
-    "message": "yes"
-}
-```
-
-**Example Response:**
-
-```json
-{
-    "reply": "Your support case has been opened successfully. Your case ID is 2.",
-    "status": "case_resolved"
-}
-```
+When confirmation is required, send `yes` or `no` using the same thread ID.
 
 ### Response Statuses
 
 | Status | Description |
 |---|---|
 | `completed` | The current message has been processed. |
-| `awaiting_confirmation` | Workflow execution is paused pending customer approval. |
+| `awaiting_confirmation` | The workflow is paused pending customer approval. |
 | `case_resolved` | A new or existing support case has been returned. |
-| `declined` | The customer rejected support case creation. |
+| `declined` | The customer rejected case creation. |
 
-Incoming requests are validated using Pydantic. Missing required fields or incompatible data types produce an HTTP `422` validation response.
+Incoming requests are validated using Pydantic. Missing required fields or incompatible data types return an HTTP `422` validation response.
 
-Each independent conversation uses a unique thread ID.
+Use a unique `thread_id` for each independent conversation.
 
 ---
 
@@ -477,7 +372,7 @@ Each independent conversation uses a unique thread ID.
 
 The latest confirmed test run passed **23 automated tests**.
 
-| Test Category | Tests Passed |
+| Test Category | Tests |
 |---|---:|
 | Order Lookup | 4 |
 | Business Policy Evaluation | 7 |
@@ -487,21 +382,20 @@ The latest confirmed test run passed **23 automated tests**.
 | API Validation and Mocked Communication | 4 |
 | **Total** | **23** |
 
-### Tested Behaviors
+The test suite verifies:
 
 - Return and replacement eligibility boundaries.
 - Used-product and unknown-usage handling.
-- Invalid delivery and reporting dates.
+- Invalid date handling.
 - Conditional routing decisions.
-- Order retrieval and input handling.
+- Order retrieval and input validation.
 - Prompt and policy consistency.
 - Support case creation and duplicate prevention.
-- FastAPI request validation.
-- Mocked LangGraph communication.
+- FastAPI request validation and mocked agent communication.
 
-Database tests use isolated temporary SQLite databases. Mocked API tests verify backend behavior independently of live LLM calls.
+Database tests use isolated temporary SQLite databases, while mocked API tests verify backend behavior independently of live LLM calls.
 
-### Run the Test Suite
+### Run the Tests
 
 ```bash
 python -m pytest -v
