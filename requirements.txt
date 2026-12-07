@@ -1,6 +1,10 @@
-langgraph
 langchain
+langgraph
 langchain-openai
 python-dotenv
 pydantic
+fastapi
+uvicorn
+streamlit
+requests
 pytest
