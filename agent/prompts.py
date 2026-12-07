@@ -8,8 +8,13 @@ Extract the following information from the entire conversation:
    - standard_return
    - damaged_replacement
    - unknown
-3. item_used (if relevant)
-
+ITEM USAGE RULES:
+- Return true if the customer explicitly states that the item has been used.
+- Return false if the customer states that the item is unused, never used, or has not been used.
+- Return null if item usage is unknown.
+- Interpret short answers such as "yes" or "no" in the context of the preceding question.
+- Never assume that the item has been used.
+- Prioritize the customer's latest explicit statement about item usage.
 Rules:
 
 - Never invent an order ID.
