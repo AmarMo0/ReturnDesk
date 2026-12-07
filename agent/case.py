@@ -40,7 +40,7 @@ def create_case(order_id: str, request_type: str):
     existing_case = get_existing_case(order_id, request_type)
 
     if existing_case is not None:
-        return existing_case
+        return existing_case, False
 
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -57,7 +57,9 @@ def create_case(order_id: str, request_type: str):
 
         conn.commit()
 
-        return conn.execute(
+        saved_case = conn.execute(
             "SELECT * FROM cases WHERE case_id = ?",
             (case_id,),
         ).fetchone()
+
+        return saved_case, True

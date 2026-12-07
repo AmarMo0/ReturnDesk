@@ -73,16 +73,22 @@ def open_case(state: State) -> dict:
     order_id = state.get("order_id")
     request_type = state.get("request_type")
 
-    saved_case = create_case(order_id, request_type)
+    saved_case, created = create_case(order_id, request_type)
 
     case_id = saved_case["case_id"]
 
+    if created:
+        message = (
+            f"Your support case has been opened successfully. "
+            f"Your case ID is {case_id}."
+        )
+    else:
+        message = (
+            f"You already have an open support case for this order. "
+            f"Your case ID is {case_id}."
+        )
+
     return {
         "case_id": case_id,
-        "messages": [
-            AIMessage(
-                content=f"Your support case has been opened successfully. "
-                        f"Your case ID is {case_id}."
-            )
-        ]
+        "messages": [AIMessage(content=message)]
     }
